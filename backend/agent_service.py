@@ -11,13 +11,15 @@ Core responsibilities:
 
 import json
 import logging
+import os
 import httpx
 from difflib import SequenceMatcher
 
 logger = logging.getLogger(__name__)
 
 # ─── Ollama Configuration ────────────────────────────────────────────────────
-OLLAMA_URL = "http://localhost:11434/api/chat"
+# Use the Docker network hostname 'ollama', but fallback to localhost for local testing
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/chat")
 MODEL_NAME = "qwen2.5:1.5b"
 
 # ─── Hardcoded In-Memory Registry (for duplicate detection) ──────────────────
