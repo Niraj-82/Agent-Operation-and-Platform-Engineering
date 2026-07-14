@@ -157,7 +157,7 @@ async def _call_ollama(request_data: dict) -> dict:
 
     try:
         async with httpx.AsyncClient() as client:
-            response = await client.post(OLLAMA_URL, json=payload, timeout=30.0)
+            response = await client.post(OLLAMA_URL, json=payload, timeout=60.0)
 
             if response.status_code != 200:
                 logger.error(f"Ollama returned status {response.status_code}")
