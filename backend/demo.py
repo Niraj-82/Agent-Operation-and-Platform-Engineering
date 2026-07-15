@@ -8,8 +8,8 @@ Usage:
     python demo.py
 
 Prerequisites:
-    - Ollama running locally with the qwen2.5:1.5b model pulled
-    - pip install httpx
+    - GEMINI_API_KEY set in .env file (get one from https://aistudio.google.com/apikey)
+    - pip install httpx python-dotenv
 """
 
 import asyncio
@@ -46,7 +46,7 @@ def _header_banner():
     print(f"{C.CYAN}{C.BOLD}{'━' * w}")
     print(f"{'':>4}🤖  PROCUREMENT AI AGENT  —  TERMINAL DEMONSTRATION")
     print(f"{'━' * w}{C.RESET}")
-    print(f"{C.DIM}{'':>4}Model : qwen2.5:1.5b via Ollama (local)")
+    print(f"{C.DIM}{'':>4}Model : Gemini API (gemini-2.0-flash)")
     print(f"{'':>4}Time  : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"{'':>4}Mode  : In-memory processing (no database / no server){C.RESET}")
     print()
@@ -192,7 +192,7 @@ async def main():
         _section_divider(scenario["title"], scenario["emoji"], scenario["colour"])
         _print_input_payload(scenario["payload"])
 
-        print(f"\n  {C.DIM}⏳ Processing via Ollama (qwen2.5:1.5b)...{C.RESET}")
+        print(f"\n  {C.DIM}⏳ Processing via Gemini API...{C.RESET}")
         result = await analyze_request(scenario["payload"])
 
         _print_agent_output(result)

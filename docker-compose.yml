@@ -1,21 +1,8 @@
 version: '3.8'
 
 services:
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-
   agent:
     build: .
     container_name: procurement_agent
-    environment:
-      - OLLAMA_HOST=http://ollama:11434
-    depends_on:
-      - ollama
-
-volumes:
-  ollama_data:
+    env_file:
+      - .env

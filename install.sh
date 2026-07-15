@@ -2,19 +2,16 @@
 
 echo "🚀 Starting Procurement AI Agent Deployment..."
 
-# 1. Start the Ollama container in the background
-echo "📦 Starting Ollama service..."
-docker compose up -d ollama
+# 1. Check for .env file
+if [ ! -f .env ]; then
+    echo "⚠️  No .env file found. Creating from .env.example..."
+    cp .env.example .env
+    echo "📝 Please edit .env and add your GEMINI_API_KEY before running."
+    exit 1
+fi
 
-# Wait a few seconds for the Ollama API to initialize
-sleep 5
-
-# 2. Pull the Qwen model inside the Ollama container
-echo "🧠 Downloading Qwen 2.5 (1.5B) model (this may take a minute)..."
-docker exec ollama ollama pull qwen2.5:1.5b
-
-# 3. Run the terminal demo
-echo "✅ Setup complete! Running the terminal demonstration..."
+# 2. Run the terminal demo
+echo "✅ Configuration found! Running the terminal demonstration..."
 echo "--------------------------------------------------------"
 docker compose run --rm agent python demo.py
 

@@ -4,7 +4,7 @@ agent_service.py — Procurement AI Agent (In-Memory, Terminal-Only)
 Core responsibilities:
   1. Validate incoming request payloads
   2. Check for duplicates against a small in-memory registry (text similarity)
-  3. Send valid data to a local Qwen 2.5 1.5B model via Ollama for
+  3. Send valid data to Google Gemini API for
      categorization, risk flagging, and natural-language summarisation
   4. Return a clean, safe Python dictionary — no DB, no email, no side-effects
 """
@@ -14,13 +14,17 @@ import logging
 import os
 import httpx
 from difflib import SequenceMatcher
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 logger = logging.getLogger(__name__)
 
-# ─── Ollama Configuration ────────────────────────────────────────────────────
-# Use the Docker network hostname 'ollama', but fallback to localhost for local testing
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/chat")
-MODEL_NAME = "qwen2.5:1.5b"
+# ─── Gemini API Configuration ────────────────────────────────────────────────
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+GEMINI_API_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
 
 # ─── Hardcoded In-Memory Registry (for duplicate detection) ──────────────────
 EXISTING_REQUESTS = [
@@ -44,11 +48,11 @@ EXISTING_REQUESTS = [
     },
 ]
 
-# ─── Static Fallback (when Ollama is unreachable) ────────────────────────────
+# ─── Static Fallback (when Gemini API is unreachable) ────────────────────────
 FALLBACK_RESPONSE = {
     "category": "Other",
     "risk_flag": False,
-    "summary": "AI analysis unavailable — Ollama service offline.",
+    "summary": "AI analysis unavailable — Gemini API service unreachable.",
 }
 
 VALID_CATEGORIES = ["IT Equipment", "Software", "Office Supplies", "Services", "Other"]
@@ -122,11 +126,15 @@ def _check_duplicate(data: dict) -> dict | None:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  Ollama / Qwen Integration
+#  Gemini API Integration
 # ═══════════════════════════════════════════════════════════════════════════════
 
-async def _call_ollama(request_data: dict) -> dict:
-    """Send the procurement payload to the local Qwen model and parse its JSON response."""
+async def _call_gemini(request_data: dict) -> dict:
+    """Send the procurement payload to the Gemini API and parse its JSON response."""
+
+    if not GEMINI_API_KEY:
+        logger.error("GEMINI_API_KEY is not set. Please configure it in the .env file.")
+        return FALLBACK_RESPONSE
 
     system_prompt = (
         "You are a strict backend data enrichment agent for a procurement system.\n"
@@ -145,26 +153,43 @@ async def _call_ollama(request_data: dict) -> dict:
     user_prompt = f"Analyze this procurement request data:\n{json.dumps(request_data)}"
 
     payload = {
-        "model": MODEL_NAME,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
+        "system_instruction": {
+            "parts": [{"text": system_prompt}]
+        },
+        "contents": [
+            {
+                "role": "user",
+                "parts": [{"text": user_prompt}]
+            }
         ],
-        "stream": False,
-        "options": {"temperature": 0.0},
-        "format": "json",
+        "generationConfig": {
+            "temperature": 0.0,
+            "responseMimeType": "application/json",
+        },
     }
 
     try:
         async with httpx.AsyncClient() as client:
-            response = await client.post(OLLAMA_URL, json=payload, timeout=30.0)
+            response = await client.post(
+                GEMINI_API_URL,
+                json=payload,
+                params={"key": GEMINI_API_KEY},
+                timeout=30.0,
+            )
 
             if response.status_code != 200:
-                logger.error(f"Ollama returned status {response.status_code}")
+                logger.error(f"Gemini API returned status {response.status_code}: {response.text}")
                 return FALLBACK_RESPONSE
 
             result = response.json()
-            raw_content = result.get("message", {}).get("content", "")
+
+            # Extract text from Gemini's response structure
+            raw_content = (
+                result.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+            )
             parsed = json.loads(raw_content.strip())
 
             # Ensure the response has all required keys
@@ -174,11 +199,11 @@ async def _call_ollama(request_data: dict) -> dict:
                     parsed["category"] = "Other"
                 return parsed
 
-            logger.warning(f"Ollama JSON missing expected keys: {raw_content}")
+            logger.warning(f"Gemini JSON missing expected keys: {raw_content}")
             return FALLBACK_RESPONSE
 
     except Exception as e:
-        logger.error(f"Ollama communication failed: {e}")
+        logger.error(f"Gemini API communication failed: {e}")
         return FALLBACK_RESPONSE
 
 
@@ -231,8 +256,8 @@ async def analyze_request(request_data: dict) -> dict:
         result["is_duplicate"] = True
         result["duplicate_match"] = dup
 
-    # Step 3 — AI enrichment via Ollama / Qwen
-    ai = await _call_ollama(request_data)
+    # Step 3 — AI enrichment via Gemini API
+    ai = await _call_gemini(request_data)
     result["ai_analysis"] = ai
 
     return result
